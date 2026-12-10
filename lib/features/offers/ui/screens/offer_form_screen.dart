@@ -5,6 +5,7 @@ import '../../../../core/utils/formatters.dart';
 import '../../../../core/validation/validators.dart';
 import '../../../../core/widgets/offer_image.dart';
 import '../../../../core/widgets/states.dart';
+import '../../../../core/widgets/wizard.dart';
 import '../../domain/entities/product_image.dart';
 import '../../domain/entities/soy_offer.dart';
 import '../../domain/offer_rules.dart';
@@ -21,7 +22,6 @@ class OfferFormScreen extends StatefulWidget {
 }
 
 class _OfferFormScreenState extends State<OfferFormScreen> {
-  final _form = GlobalKey<FormState>();
   OfferFormController? _controller;
   final _title = TextEditingController();
   final _description = TextEditingController();
@@ -89,10 +89,6 @@ class _OfferFormScreenState extends State<OfferFormScreen> {
   }
 
   Future<void> _save() async {
-    if (!_form.currentState!.validate()) {
-      showMessage(context, 'Revise os campos destacados.');
-      return;
-    }
     final failure = await _controller!.save(SoyOffer(
       title: _title.text,
       description: _description.text,
@@ -126,6 +122,7 @@ class _OfferFormScreenState extends State<OfferFormScreen> {
   @override
   Widget build(BuildContext context) {
     final controller = _controller!;
+    const quality = 'Opcional, mas ajuda o comprador a comparar.';
     return Scaffold(
       appBar: AppBar(title: Text(controller.isEditing ? 'Editar oferta' : 'Nova oferta')),
       body: ListenableBuilder(
@@ -134,73 +131,101 @@ class _OfferFormScreenState extends State<OfferFormScreen> {
           if (controller.loading) return const LoadingView();
           if (controller.loadError case final error?) return MessageView.error(message: error);
           final errors = controller.fieldErrors;
-          return Form(
-            key: _form,
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-              children: [
-                const _Header('Fotos', 'Até ${OfferRules.maxImages} fotos. A primeira é a capa.'),
-                _ImagesPicker(controller: controller, onPick: _pick),
-                const _Header('Dados da oferta', null),
-                TextFormField(
+          return Wizard(
+            saving: controller.saving,
+            errors: errors,
+            onSave: _save,
+            steps: [
+              WizardStep(
+                title: 'Fotos',
+                subtitle: 'Até ${OfferRules.maxImages} fotos. A primeira é a capa.',
+                fields: const ['images'],
+                child: _ImagesPicker(controller: controller, onPick: _pick),
+              ),
+              WizardStep(
+                title: 'Título',
+                fields: const ['title'],
+                child: TextFormField(
                   controller: _title,
                   textCapitalization: TextCapitalization.sentences,
                   decoration: InputDecoration(labelText: 'Título', hintText: 'Ex.: Soja em grão safra 2025/26', errorText: errors['title']),
                   validator: (v) => Validators.required(v, 'Título'),
                 ),
-                const SizedBox(height: 16),
-                TextFormField(
+              ),
+              WizardStep(
+                title: 'Descrição',
+                subtitle: 'Opcional.',
+                child: TextFormField(
                   controller: _description,
                   maxLines: 3,
                   decoration: const InputDecoration(labelText: 'Descrição', alignLabelWithHint: true),
                 ),
-                const _Header('Preço e volume', null),
-                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Expanded(
-                    child: TextFormField(
-                      controller: _price,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      decoration: InputDecoration(labelText: 'Preço (R\$)', prefixText: 'R\$ ', errorText: errors['price']),
-                      validator: Validators.price,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(child: _unitField('Por', _unit, (u) => _unit = u)),
-                ]),
-                const SizedBox(height: 16),
-                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Expanded(
-                    child: TextFormField(
-                      controller: _volume,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      decoration: InputDecoration(labelText: 'Volume disponível', errorText: errors['volume']),
-                      validator: Validators.volume,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(child: _unitField('Unidade', _volumeUnit, (u) => _volumeUnit = u)),
-                ]),
-                const _Header('Qualidade', 'Os percentuais são opcionais, mas ajudam o comprador a comparar.'),
-                DropdownButtonFormField<SoyGrade>(
+              ),
+              WizardStep(
+                title: 'Preço',
+                fields: const ['price'],
+                child: TextFormField(
+                  controller: _price,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(labelText: 'Preço (R\$)', prefixText: 'R\$ ', errorText: errors['price']),
+                  validator: Validators.price,
+                ),
+              ),
+              WizardStep(
+                title: 'Unidade do preço',
+                subtitle: 'O preço informado vale por esta unidade.',
+                child: _unitField('Por', _unit, (u) => _unit = u),
+              ),
+              WizardStep(
+                title: 'Volume disponível',
+                fields: const ['volume'],
+                child: TextFormField(
+                  controller: _volume,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(labelText: 'Volume disponível', errorText: errors['volume']),
+                  validator: Validators.volume,
+                ),
+              ),
+              WizardStep(
+                title: 'Unidade do volume',
+                child: _unitField('Unidade', _volumeUnit, (u) => _volumeUnit = u),
+              ),
+              WizardStep(
+                title: 'Classificação',
+                child: DropdownButtonFormField<SoyGrade>(
                   initialValue: _grade,
                   decoration: const InputDecoration(labelText: 'Classificação'),
                   items: [for (final g in SoyGrade.values) DropdownMenuItem(value: g, child: Text(g.label))],
                   onChanged: (g) => setState(() => _grade = g ?? _grade),
                 ),
-                const SizedBox(height: 16),
-                Row(children: [
-                  Expanded(child: _percent(_moisture, 'Umidade (%)', errors['moisture'])),
-                  const SizedBox(width: 12),
-                  Expanded(child: _percent(_impurities, 'Impurezas (%)', errors['impurities'])),
-                ]),
-                const SizedBox(height: 16),
-                Row(children: [
-                  Expanded(child: _percent(_damaged, 'Avariados (%)', errors['damagedGrains'])),
-                  const SizedBox(width: 12),
-                  Expanded(child: _percent(_green, 'Esverdeados (%)', errors['greenGrains'])),
-                ]),
-                const SizedBox(height: 16),
-                SegmentedButton<bool>(
+              ),
+              WizardStep(
+                title: 'Umidade',
+                subtitle: quality,
+                fields: const ['moisture'],
+                child: _percent(_moisture, 'Umidade (%)', errors['moisture']),
+              ),
+              WizardStep(
+                title: 'Impurezas',
+                subtitle: quality,
+                fields: const ['impurities'],
+                child: _percent(_impurities, 'Impurezas (%)', errors['impurities']),
+              ),
+              WizardStep(
+                title: 'Grãos avariados',
+                subtitle: quality,
+                fields: const ['damagedGrains'],
+                child: _percent(_damaged, 'Avariados (%)', errors['damagedGrains']),
+              ),
+              WizardStep(
+                title: 'Grãos esverdeados',
+                subtitle: quality,
+                fields: const ['greenGrains'],
+                child: _percent(_green, 'Esverdeados (%)', errors['greenGrains']),
+              ),
+              WizardStep(
+                title: 'Tipo de soja',
+                child: SegmentedButton<bool>(
                   segments: const [
                     ButtonSegment(value: true, label: Text('Transgênica')),
                     ButtonSegment(value: false, label: Text('Convencional')),
@@ -208,19 +233,29 @@ class _OfferFormScreenState extends State<OfferFormScreen> {
                   selected: {_isGmo},
                   onSelectionChanged: (s) => setState(() => _isGmo = s.first),
                 ),
-                const SizedBox(height: 16),
-                TextFormField(
+              ),
+              WizardStep(
+                title: 'Certificações',
+                subtitle: 'Opcional.',
+                child: TextFormField(
                   controller: _certifications,
                   decoration: const InputDecoration(labelText: 'Certificações', hintText: 'Ex.: RTRS, laudo de proteína'),
                 ),
-                const _Header('Origem e produção', 'A localização vem do perfil da sua propriedade.'),
-                TextFormField(
+              ),
+              WizardStep(
+                title: 'Safra',
+                subtitle: 'A localização vem do perfil da sua propriedade.',
+                fields: const ['harvest'],
+                child: TextFormField(
                   controller: _harvest,
                   decoration: InputDecoration(labelText: 'Safra', hintText: '2025/26', errorText: errors['harvest']),
                   validator: Validators.harvest,
                 ),
-                const SizedBox(height: 16),
-                TextFormField(
+              ),
+              WizardStep(
+                title: 'Produção',
+                subtitle: 'Opcional.',
+                child: TextFormField(
                   controller: _production,
                   maxLines: 4,
                   decoration: const InputDecoration(
@@ -229,16 +264,8 @@ class _OfferFormScreenState extends State<OfferFormScreen> {
                     alignLabelWithHint: true,
                   ),
                 ),
-                const SizedBox(height: 28),
-                ValueListenableBuilder(
-                  valueListenable: controller.saving,
-                  builder: (context, saving, _) => FilledButton(
-                    onPressed: saving ? null : _save,
-                    child: Text(saving ? 'Salvando...' : (controller.isEditing ? 'Salvar alterações' : 'Publicar oferta')),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           );
         },
       ),
@@ -259,25 +286,6 @@ class _OfferFormScreenState extends State<OfferFormScreen> {
         decoration: InputDecoration(labelText: label, errorText: error),
         validator: Validators.optionalPercent,
       );
-}
-
-class _Header extends StatelessWidget {
-  const _Header(this.title, this.subtitle);
-
-  final String title;
-  final String? subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(top: 24, bottom: 12),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(title, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-        if (subtitle != null) Text(subtitle!, style: theme.textTheme.bodySmall),
-      ]),
-    );
-  }
 }
 
 class _ImagesPicker extends StatelessWidget {

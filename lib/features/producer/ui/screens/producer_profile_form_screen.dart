@@ -6,6 +6,7 @@ import '../../../../core/utils/brazil_states.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/validation/validators.dart';
 import '../../../../core/widgets/states.dart';
+import '../../../../core/widgets/wizard.dart';
 import '../../../auth/domain/entities/user.dart';
 import '../../domain/entities/producer.dart';
 
@@ -22,7 +23,6 @@ class ProducerProfileFormScreen extends StatefulWidget {
 }
 
 class _ProducerProfileFormScreenState extends State<ProducerProfileFormScreen> {
-  final _form = GlobalKey<FormState>();
   late final _farmName = TextEditingController(text: widget.initial?.farmName);
   late final _description = TextEditingController(text: widget.initial?.description);
   late final _city = TextEditingController(text: widget.initial?.city);
@@ -34,6 +34,7 @@ class _ProducerProfileFormScreenState extends State<ProducerProfileFormScreen> {
   late String? _state = widget.initial?.state;
   final _saving = ValueNotifier(false);
   Map<String, String> _errors = const {};
+  Key _wizardKey = UniqueKey();
 
   bool get _isSetup => widget.initial == null;
 
@@ -48,7 +49,6 @@ class _ProducerProfileFormScreenState extends State<ProducerProfileFormScreen> {
 
   Future<void> _save() async {
     setState(() => _errors = const {});
-    if (!_form.currentState!.validate()) return;
     _saving.value = true;
     final result = await AppScope.of(context).deps.saveProducerProfile(
           widget.user,
@@ -76,9 +76,30 @@ class _ProducerProfileFormScreenState extends State<ProducerProfileFormScreen> {
     });
   }
 
+  /// No primeiro acesso, cancelar sai da conta, como o botão Sair. Na aba da
+  /// propriedade, descarta as alterações e volta à primeira etapa.
+  void _cancel() {
+    if (_isSetup) {
+      AppScope.of(context).session.signOut();
+      return;
+    }
+    final initial = widget.initial!;
+    _farmName.text = initial.farmName;
+    _description.text = initial.description;
+    _city.text = initial.city;
+    _phone.text = initial.phone;
+    _email.text = initial.email;
+    _area.text = initial.areaHectares == null ? '' : formatNumber(initial.areaHectares!);
+    setState(() {
+      _state = initial.state;
+      _errors = const {};
+      _wizardKey = UniqueKey();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    const contact = 'Contato para compradores.';
     return Scaffold(
       appBar: AppBar(
         title: Text(_isSetup ? 'Perfil da propriedade' : 'Minha propriedade'),
@@ -87,53 +108,60 @@ class _ProducerProfileFormScreenState extends State<ProducerProfileFormScreen> {
             TextButton(onPressed: AppScope.of(context).session.signOut, child: const Text('Sair')),
         ],
       ),
-      body: Form(
-        key: _form,
-        child: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            if (_isSetup) ...[
-              Text('Antes de cadastrar ofertas, conte aos compradores sobre a sua propriedade.',
-                  style: theme.textTheme.bodyLarge),
-              const SizedBox(height: 20),
-            ],
-            TextFormField(
+      body: Wizard(
+        key: _wizardKey,
+        saving: _saving,
+        errors: _errors,
+        onSave: _save,
+        onCancel: _cancel,
+        steps: [
+          WizardStep(
+            title: 'Nome da propriedade',
+            subtitle: _isSetup ? 'Antes de cadastrar ofertas, conte aos compradores sobre a sua propriedade.' : null,
+            fields: const ['farmName'],
+            child: TextFormField(
               controller: _farmName,
               textCapitalization: TextCapitalization.words,
               decoration: InputDecoration(labelText: 'Nome da propriedade', errorText: _errors['farmName']),
               validator: (v) => Validators.required(v, 'Nome da propriedade'),
             ),
-            const SizedBox(height: 16),
-            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              SizedBox(
-                width: 110,
-                child: DropdownButtonFormField<String>(
-                  initialValue: _state,
-                  decoration: InputDecoration(labelText: 'UF', errorText: _errors['state']),
-                  items: [for (final uf in brazilStates) DropdownMenuItem(value: uf, child: Text(uf))],
-                  onChanged: (v) => setState(() => _state = v),
-                  validator: (v) => v == null ? 'Obrigatório' : null,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: TextFormField(
-                  controller: _city,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: InputDecoration(labelText: 'Município', errorText: _errors['city']),
-                  validator: (v) => Validators.required(v, 'Município'),
-                ),
-              ),
-            ]),
-            const SizedBox(height: 16),
-            TextFormField(
+          ),
+          WizardStep(
+            title: 'Estado',
+            fields: const ['state'],
+            child: DropdownButtonFormField<String>(
+              initialValue: _state,
+              decoration: InputDecoration(labelText: 'UF', errorText: _errors['state']),
+              items: [for (final uf in brazilStates) DropdownMenuItem(value: uf, child: Text(uf))],
+              onChanged: (v) => setState(() => _state = v),
+              validator: (v) => v == null ? 'Obrigatório' : null,
+            ),
+          ),
+          WizardStep(
+            title: 'Município',
+            fields: const ['city'],
+            child: TextFormField(
+              controller: _city,
+              textCapitalization: TextCapitalization.words,
+              decoration: InputDecoration(labelText: 'Município', errorText: _errors['city']),
+              validator: (v) => Validators.required(v, 'Município'),
+            ),
+          ),
+          WizardStep(
+            title: 'Área',
+            subtitle: 'Opcional.',
+            fields: const ['areaHectares'],
+            child: TextFormField(
               controller: _area,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: InputDecoration(labelText: 'Área (hectares)', errorText: _errors['areaHectares']),
               validator: Validators.optionalPositive,
             ),
-            const SizedBox(height: 16),
-            TextFormField(
+          ),
+          WizardStep(
+            title: 'Sobre a propriedade',
+            subtitle: 'Opcional.',
+            child: TextFormField(
               controller: _description,
               maxLines: 4,
               decoration: const InputDecoration(
@@ -141,31 +169,28 @@ class _ProducerProfileFormScreenState extends State<ProducerProfileFormScreen> {
                 alignLabelWithHint: true,
               ),
             ),
-            const SizedBox(height: 24),
-            Text('Contato para compradores', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 12),
-            TextFormField(
+          ),
+          WizardStep(
+            title: 'Telefone',
+            subtitle: contact,
+            child: TextFormField(
               controller: _phone,
               keyboardType: TextInputType.phone,
               decoration: const InputDecoration(labelText: 'Telefone / WhatsApp', prefixIcon: Icon(Icons.phone_outlined)),
             ),
-            const SizedBox(height: 16),
-            TextFormField(
+          ),
+          WizardStep(
+            title: 'E-mail',
+            subtitle: contact,
+            fields: const ['email'],
+            child: TextFormField(
               controller: _email,
               keyboardType: TextInputType.emailAddress,
               decoration: InputDecoration(labelText: 'E-mail de contato', prefixIcon: const Icon(Icons.mail_outline), errorText: _errors['email']),
               validator: Validators.optionalEmail,
             ),
-            const SizedBox(height: 28),
-            ValueListenableBuilder(
-              valueListenable: _saving,
-              builder: (context, saving, _) => FilledButton(
-                onPressed: saving ? null : _save,
-                child: Text(saving ? 'Salvando...' : (_isSetup ? 'Criar perfil' : 'Salvar alterações')),
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
