@@ -44,7 +44,8 @@ injeção de dependências manual (`lib/app/dependencies.dart`).
 lib/
   app/        App, tema, navegação por perfil, dependências e dados de exemplo
   core/       banco (schema e migrações), armazenamento de imagens, Result/Failure,
-              validadores, formatadores e widgets reutilizáveis (logo, estados, selos)
+              validadores, formatadores e widgets reutilizáveis (logo, estados, selos e o
+              wizard passo a passo usado em todos os cadastros)
   features/
     auth/       cadastro, login, sessão e conta
     producer/   perfil do produtor e da propriedade
