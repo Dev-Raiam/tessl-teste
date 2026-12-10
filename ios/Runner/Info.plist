@@ -6,8 +6,12 @@
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Usamos a câmera para você fotografar a soja das suas ofertas.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Usamos a galeria para você adicionar fotos às suas ofertas.</string>
 	<key>CFBundleDisplayName</key>
-	<string>Sojavitrine</string>
+	<string>SojaVitrine</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
